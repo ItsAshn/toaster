@@ -13,6 +13,13 @@ motion tracking and video editing.
 
 ![Blender screenshot](https://code.blender.org/wp-content/uploads/2018/12/springrg.jpg "Blender screenshot")
 
+Toaster
+-------
+
+This is Toaster, a fork of Blender for film work with AI assistants. It adds a server for the Model Context Protocol
+with tools for cameras, light, look and rendering, and links to Morph, Fegefeuer and a cloth generator.
+See [doc/toaster/MCP.md](doc/toaster/MCP.md).
+
 Project Pages
 -------------
 

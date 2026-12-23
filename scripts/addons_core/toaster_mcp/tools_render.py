@@ -485,21 +485,28 @@ def render_tune(target="clean", frame=None, width=640, reference_samples=2048, a
             _entry, reference, _old = measure(
                 "reference", None, samples=reference_samples, adaptive_threshold=0.002, use_adaptive_sampling=True,
                 use_denoising=True, denoising_quality='HIGH', denoising_prefilter='ACCURATE', seed=cy.seed + 1,
-                sample_clamp_indirect=0.0, volume_biased=False)
+                volume_biased=False)
             reference_seconds = _entry["seconds"]
-            scene.cycles.sample_clamp_indirect = 20.0
             cy.seed -= 1
             start, _pixels, _old = measure("before", reference, use_denoising=True, **base)
 
+            # Clamping and blurred reflections stay as they are, in the reference too: this is about noise.
             # From coarse to fine: the first that is good enough is the fastest.
-            chosen = None
+            chosen, stalls = None, 0
             for threshold in (0.3, 0.2, 0.1, 0.05, 0.03, 0.02, 0.01, 0.005):
                 values = {"adaptive_threshold": threshold, "samples": max(256, min(4096, int(16 / threshold)))}
                 entry, _pixels, _old = measure("noise {:g}".format(threshold), reference, **values)
-                if chosen is None or entry["error"] < chosen["error"]:
-                    chosen, best = entry, values
+                # Where more samples hardly help, the rest is no noise, and they would only cost time.
+                if chosen is not None and entry["error"] > 0.9 * chosen["error"]:
+                    stalls += 1
+                    if stalls == 2 and chosen["error"] <= 1.1 * start["error"]:
+                        break
+                    continue
+                chosen, best, stalls = entry, values, 0
                 if entry["error"] <= limit:
                     break
+            if start["error"] <= limit < chosen["error"]:
+                chosen, best = start, {k: base[k] for k in ("adaptive_threshold", "samples")}
             _assign(cy, **best)
 
             def attempt(label, **values):
@@ -534,11 +541,17 @@ def render_tune(target="clean", frame=None, width=640, reference_samples=2048, a
             if current_device(scene) == 'OPTIX':
                 attempt("OptiX denoiser", denoiser='OPTIX')
             attempt("fast denoise", denoising_quality='FAST', denoising_prefilter='FAST')
+
+            # Two pictures that only differ in their noise show how much film would flicker.
+            _assign(cy, **best)
+            _entry, one, _old = measure("", None)
+            _entry, two, _old = measure("", None, seed=cy.seed + 2)
+            flicker = round(difference(one, two)[0], 2)
         finally:
             scene.frame_set(back)
     reached = chosen["error"] <= limit
     if apply:
-        _assign(cy, use_adaptive_sampling=True, use_denoising=True, sample_clamp_indirect=20.0, **best)
+        _assign(cy, use_adaptive_sampling=True, use_denoising=True, **best)
     full = scene.render.resolution_x * scene.render.resolution_y * (scene.render.resolution_percentage / 100.0) ** 2
     tested = reference.shape[0] * reference.shape[1]
     return {
@@ -546,6 +559,7 @@ def render_tune(target="clean", frame=None, width=640, reference_samples=2048, a
         "limit": limit,
         "best": chosen,
         "before": start,
+        "flicker": flicker,
         "speedup": round(start["seconds"] / max(chosen["seconds"], 1e-3), 2),
         "settings": best,
         "applied": apply,
