@@ -238,6 +238,13 @@ add_blender_test(
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_load_addons.py
 )
 
+if(WITH_CYCLES)
+  add_blender_test(
+    toaster_mcp
+    --python ${CMAKE_CURRENT_LIST_DIR}/toaster_mcp_test.py
+  )
+endif()
+
 add_blender_test(
   script_load_modules
   --python ${CMAKE_CURRENT_LIST_DIR}/bl_load_py_modules.py
