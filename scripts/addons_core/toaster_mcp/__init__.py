@@ -15,7 +15,7 @@ bl_info = {
     "name": "MCP Server",
     "author": "Toaster Authors",
     "version": (1, 0, 0),
-    "blender": (5, 0, 0),
+    "blender": (5, 4, 0),
     "location": "3D View > Sidebar > MCP, or --command mcp",
     "description": "Lets AI assistants build, light, shoot and render scenes. Links to Morph, Fegefeuer and Stitch",
     "support": 'OFFICIAL',

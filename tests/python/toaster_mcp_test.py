@@ -7,7 +7,7 @@ Tests of the MCP server.
 
     toaster --background --factory-startup --python tests/python/toaster_mcp_test.py -- [--verbose] [Class.test]
 
-It also runs with the bpy module. The tests of the companion programs run when TOASTER_MORPH and TOASTER_FEGEFEUER
+It also runs with the bpy module of the same version. The tests of the companion programs run when TOASTER_MORPH and TOASTER_FEGEFEUER
 name them.
 """
 
@@ -22,7 +22,9 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
+import unittest.mock
 
 import bpy
 
@@ -32,7 +34,7 @@ except ModuleNotFoundError:
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts", "addons_core"))
     toaster_mcp = importlib.import_module("toaster_mcp")
 
-from toaster_mcp import transport  # noqa: E402
+from toaster_mcp import tools_render, transport  # noqa: E402
 
 MODERN = {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}
 
@@ -318,6 +320,61 @@ class CinemaTest(ToolTest):
         bpy.context.scene.frame_set(12)
         self.assertEqual(bpy.context.scene.camera.name, "B")
         self.fails("shots", "folder", shots=[{"name": "../x", "camera": "A", "frames": 10}])
+
+
+class DeviceTest(ToolTest):
+    """Picks graphics cards from lists as Cycles gives them. Nothing renders."""
+
+    def cards(self, *cards):
+        import _cycles
+        listed = [types.SimpleNamespace(
+            id=kind + name, name=name, type=kind, meets_driver_requirement=driver, has_execution_optimization=False,
+            has_openimagedenoise=True, has_optixdenoiser=False) for kind, name, driver in cards]
+        kinds = {c.type for c in listed}
+        order = ('CUDA', 'OPTIX', 'HIP', 'METAL', 'ONEAPI')
+        for patch in (
+                unittest.mock.patch.object(
+                    _cycles, "get_device_types", lambda: (*(k in kinds for k in order), False)),
+                unittest.mock.patch.object(
+                    _cycles, "available_devices", lambda kind: tuple(c for c in listed if c.type in (kind, 'CPU')))):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.prefs = bpy.context.preferences.addons["cycles"].preferences
+        self.prefs.devices.clear()
+        self.addCleanup(self.prefs.devices.clear)
+
+    def test_render_process(self):
+        from toaster_mcp import render_job
+        scene = bpy.context.scene
+        scene.render.engine = 'CYCLES'
+        self.cards(('CPU', "Processor", True), ('OPTIX', "Card A", True), ('OPTIX', "Card B", False))
+        render_job.use_device(scene, 'OPTIX')
+        self.assertEqual([d.name for d in self.prefs.devices if d.use], ["Card A"])
+        self.assertEqual(scene.cycles.device, 'GPU')
+        with self.assertRaises(RuntimeError):
+            render_job.use_device(scene, 'CUDA')
+
+    def pick(self, **args):
+        self.ok("render_settings", quality="preview", **args)
+        return tools_render.current_device(bpy.context.scene), [d.name for d in self.prefs.devices if d.use]
+
+    def test_fastest(self):
+        self.cards(('CPU', "Processor", True), ('CUDA', "Card A", True), ('OPTIX', "Card A", True),
+                   ('CUDA', "Card B", True), ('OPTIX', "Card B", False))
+        self.assertEqual(self.pick(), ('OPTIX', ["Card A"]))
+        self.assertEqual(bpy.context.scene.cycles.device, 'GPU')
+        self.assertTrue(bpy.context.scene.cycles.denoising_use_gpu)
+        self.assertEqual(self.ok("status")["devices"]["available"], ["CPU", "OPTIX: Card A", "CUDA: Card A, Card B"])
+        self.assertEqual(self.pick(device="CUDA"), ('CUDA', ["Card A", "Card B"]))
+        self.assertEqual(self.pick(device="CPU")[0], 'CPU')
+
+    def test_metal(self):
+        self.cards(('CPU', "Processor", True), ('METAL', "Chip", True))
+        self.assertEqual(self.pick(), ('METAL', ["Chip"]))
+
+    def test_old_driver(self):
+        self.cards(('CPU', "Processor", True), ('OPTIX', "Card", False))
+        self.assertEqual(self.pick()[0], 'CPU')
 
 
 class RenderTest(ToolTest):

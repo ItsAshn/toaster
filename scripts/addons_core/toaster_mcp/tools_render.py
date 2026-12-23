@@ -44,14 +44,18 @@ def _cycles_preferences():
 
 
 def _gpus():
-    """Graphics cards by type."""
+    """The graphics cards that can render, by type, with their names by identifier."""
     prefs = _cycles_preferences()
     found = {}
     if prefs is not None:
         offered = {t[0] for t in prefs.get_device_types(bpy.context)}
         for kind in GPU_TYPES:
             if kind in offered:
-                cards = [d for d in prefs.get_devices_for_type(kind) if d.type == kind]
+                # The list of Cycles itself: only it knows whether the driver is new enough. This also updates the entries
+                # in the preferences, which move in memory as more are added, so none of them is kept here.
+                cards = {
+                    d.id: d.name for d in prefs.get_device_list(kind)
+                    if d.type == kind and d.meets_driver_requirement}
                 if cards:
                     found[kind] = cards
     return found
@@ -61,13 +65,15 @@ def current_device(scene):
     prefs = _cycles_preferences()
     if prefs is None or scene.cycles.device == 'CPU' or prefs.compute_device_type == 'NONE':
         return 'CPU'
+    if not any(d.use and d.type == prefs.compute_device_type for d in prefs.devices):
+        return 'CPU'  # Cycles falls back to it without a word.
     return prefs.compute_device_type
 
 
 def devices():
     return {
         "active": current_device(bpy.context.scene),
-        "available": ["CPU"] + ["{:s}: {:s}".format(k, ", ".join(d.name for d in v)) for k, v in _gpus().items()],
+        "available": ["CPU"] + ["{:s}: {:s}".format(k, ", ".join(v.values())) for k, v in _gpus().items()],
     }
 
 
@@ -82,7 +88,7 @@ def use_device(scene, device="auto"):
         prefs = _cycles_preferences()
         prefs.compute_device_type = device
         for dev in prefs.devices:
-            dev.use = dev.type == device
+            dev.use = dev.type == device and dev.id in cards[device]
     scene.cycles.device = 'CPU' if device == 'CPU' else 'GPU'
     return device
 

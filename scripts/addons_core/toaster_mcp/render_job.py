@@ -50,10 +50,12 @@ def use_device(scene, device):
         scene.cycles.device = 'CPU'
         return
     prefs = bpy.context.preferences.addons["cycles"].preferences
+    cards = {d.id for d in prefs.get_device_list(device) if d.type == device and d.meets_driver_requirement}
+    if not cards:
+        raise RuntimeError("No {:s} graphics card was found for this render".format(device))
     prefs.compute_device_type = device
-    prefs.get_devices()
     for dev in prefs.devices:
-        dev.use = dev.type == device
+        dev.use = dev.type == device and dev.id in cards
     scene.cycles.device = 'GPU'
 
 
