@@ -5,7 +5,7 @@
 """
 Tests of the MCP server.
 
-    toaster --background --factory-startup --python tests/python/toaster_mcp_test.py -- [--verbose]
+    toaster --background --factory-startup --python tests/python/toaster_mcp_test.py -- [--verbose] [Class.test]
 
 It also runs with the bpy module. The tests of the companion programs run when TOASTER_MORPH and TOASTER_FEGEFEUER
 name them.
@@ -366,8 +366,9 @@ class RenderTest(ToolTest):
         self.assertEqual(state["state"], "done", state)
         self.assertEqual(sorted(os.listdir(os.path.join(folder, "010"))),
                          ["010_{:04d}.exr".format(n) for n in (1, 2, 3)])
-        self.assertEqual(state["video_frames"], 5)
-        self.assertGreater(os.path.getsize(os.path.join(folder, "film.mp4")), 500)
+        if bpy.app.ffmpeg.supported:
+            self.assertEqual(state["video_frames"], 5)
+            self.assertGreater(os.path.getsize(os.path.join(folder, "film.mp4")), 500)
         # What exists stays, what is missing comes back.
         kept, gone = (os.path.join(folder, "010", "010_{:04d}.exr".format(n)) for n in (1, 2))
         stamp = os.stat(kept).st_mtime_ns
@@ -494,5 +495,5 @@ class LiveTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     unittest.main(argv=[__file__, *argv])

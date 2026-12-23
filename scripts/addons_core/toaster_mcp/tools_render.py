@@ -634,6 +634,10 @@ def render_film(
     folders = {c["folder"] for c in clips}
     if (busy := next((j for j in jobs.running() if folders & set(j.info.get("frames", ()))), None)) is not None:
         raise ToolError("{:s} is still rendering into this folder. Wait for it or cancel it".format(busy.ident))
+    notes = []
+    if video and not bpy.app.ffmpeg.supported:
+        video = False
+        notes.append("This build has no FFmpeg, so there will be frames but no video")
     if format == "exr_layers" and video:
         raise ToolError("Video cannot be made from layered files. Set video to false")
     task_folder = jobs.new_folder("film")
@@ -674,8 +678,10 @@ def render_film(
     job = jobs.start_script("film", task_folder, task, info)
     data = {**job.status(), "total": total, "settings": settings}
     if present:
-        data["note"] = "{:d} of {:d} frames exist already and are kept. If the scene changed since then, cancel and " \
-            "start with again set to true".format(present, total)
+        notes.append("{:d} of {:d} frames exist already and are kept. If the scene changed since then, cancel and "
+                     "start with again set to true".format(present, total))
+    if notes:
+        data["note"] = ". ".join(notes)
     return data
 
 
@@ -693,6 +699,8 @@ def render_film(
     destructive=True, undo=False,
 )
 def make_video(clips, file, fps=None, overwrite=False, codec="h264", crf=17, audio=""):
+    if not bpy.app.ffmpeg.supported:
+        raise ToolError("This build has no FFmpeg")
     inputs = [common.path_in(c, exists=not any(x in c for x in "*?[")) for c in clips]
     task = _video_task(
         bpy.context.scene, inputs, common.path_in(file, exists=False), codec, crf, audio, fps)

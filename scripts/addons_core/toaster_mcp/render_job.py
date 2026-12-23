@@ -22,7 +22,7 @@ import traceback
 
 import bpy
 
-FOLDER = sys.argv[sys.argv.index("--") + 1]
+FOLDER = ""  # The folder of the job.
 
 
 class Status:
@@ -208,4 +208,5 @@ def main():
 
 
 if __name__ == "__main__":
+    FOLDER = sys.argv[sys.argv.index("--") + 1]
     main()
