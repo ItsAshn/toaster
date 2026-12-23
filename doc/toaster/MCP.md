@@ -79,6 +79,9 @@ For slow shots with large even surfaces, use the target `invisible` or `final`. 
 behind glass, is lost in all settings but `master`: `render_tune` does not count it. Graphics cards were not
 measured: their selection is tested with made-up lists of cards only. Run `render_tune` on your own machine.
 
+Averaging each frame of a film with its neighbors, moved to the place of the same surface, was tried against flicker and
+left out: it took away 8 % at best and added errors in reflections and soft light.
+
 Fire from Fegefeuer took 33 seconds in a test picture at first, and 8.7 with the same look: one closure for the gas, a
 lamp that the flames do not shadow, and steps through the smoke instead of the unbiased way (`draft` to `final`).
 
