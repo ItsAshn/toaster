@@ -7,8 +7,8 @@ Tests of the MCP server.
 
     toaster --background --factory-startup --python tests/python/toaster_mcp_test.py -- [--verbose] [Class.test]
 
-It also runs with the bpy module of the same version. The tests of the companion programs run when TOASTER_MORPH and TOASTER_FEGEFEUER
-name them.
+It also runs with the bpy module of the same version. The tests of the companion programs run when
+TOASTER_MORPH, TOASTER_FEGEFEUER and TOASTER_STITCH name them.
 """
 
 import base64
@@ -27,6 +27,7 @@ import unittest
 import unittest.mock
 
 import bpy
+import numpy as np
 
 try:
     import toaster_mcp
@@ -455,24 +456,74 @@ class RenderTest(ToolTest):
 
 
 class ClothTest(ToolTest):
-    def test_round_trip(self):
-        self.ok("add", items=[{"shape": "sphere", "name": "Body"}, {"shape": "plane", "name": "Sheet"}])
-        self.ok("cloth_send", body=["Body"], garment="Sheet", frames=[1, 4], fabric="silk", folder=self.path("c"))
-        manifest = self.path("c/cloth.json")
-        with open(manifest, encoding="utf-8") as fh:
-            data = json.load(fh)
-        self.assertEqual((data["format"], data["frames"], data["fabric"]["name"]), (1, [1, 4], "silk"))
-        for key in ("body", "garment"):
-            self.assertTrue(os.path.exists(self.path("c/" + data[key]["file"])))
-        self.fails("cloth_receive", "no result", folder=self.path("c"))
-        data["result"] = data["garment"]["file"]
-        with open(manifest, "w", encoding="utf-8") as fh:
-            json.dump(data, fh)
-        result = self.ok("cloth_receive", folder=self.path("c"), replaces="Sheet")
-        self.assertEqual(result["fabric"], "silk")
-        size = result["objects"][0]["size"]
-        self.assertAlmostEqual(size[0], bpy.data.objects["Sheet"].dimensions.x, 2)
+    def test_other_program(self):
+        self.ok("add", items=[{"shape": "plane", "name": "Sheet"}])
+        self.ok("export_file", file=self.path("sheet.obj"))
+        result = self.ok("cloth_load", file=self.path("sheet.obj"), fabric="silk", replaces=["Sheet"])
+        self.assertAlmostEqual(result["objects"][0]["size"][0], bpy.data.objects["Sheet"].dimensions.x, 2)
         self.assertTrue(bpy.data.objects["Sheet"].hide_render)
+        self.fails("cloth_load", "one of")
+
+
+@unittest.skipUnless(os.environ.get("TOASTER_STITCH"), "TOASTER_STITCH is not set")
+class StitchTest(ToolTest):
+    def simulate(self, **args):
+        job = self.ok("cloth_simulate", folder=self.path("c"), settle=0.2, **args)
+        while (state := self.ok("jobs", job=job["job"], wait=10))["state"] == "running":
+            time.sleep(0.2)
+        self.assertEqual(state["state"], "done", state)
+        return job
+
+    def points(self, name):
+        mesh = bpy.data.objects[name].evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+        flat = np.empty(len(mesh.vertices) * 3, np.float32)
+        mesh.vertices.foreach_get("co", flat)
+        return flat.reshape(-1, 3)
+
+    def test_sheet(self):
+        self.ok("add", items=[{"shape": "sphere", "name": "Ball", "location": [0, 0, 1], "scale": [0.4, 0.4, 0.4]}])
+        self.ok("animate", object="Ball", path="location", keys=[
+            {"frame": 5, "value": [0, 0, 1]}, {"frame": 8, "value": [0, 0.05, 1]}])
+        sheet = {"name": "Cover", "size": [0.5, 0.5], "location": [0, 0, 1.22], "fabric": "linen", "resolution": 0.04}
+        self.fails("cloth_simulate", "force", sheets=[{**sheet, "location": [0, 0, 1.15]}], colliders=["Ball"],
+                   frames=[5, 8], folder=self.path("c"))
+        job = self.simulate(sheets=[sheet], colliders=["Ball"], frames=[5, 8], fibers=2000)
+        self.assertGreater(job["substeps"], 6)
+        result = self.ok("cloth_load", job=job["job"])
+        self.assertEqual(result["frames"], [5, 8])
+        # The cloth lies on the ball in each frame, the right way up, and the fibers stay on the cloth.
+        for frame in (5, 8):
+            bpy.context.scene.frame_set(frame)
+            points = self.points("Cover")
+            center = np.array(bpy.data.objects["Ball"].matrix_world.translation)
+            away = np.linalg.norm(points - center, axis=1)
+            self.assertGreater(away.min(), 0.195)
+            self.assertGreater(points[:, 2].max(), 1.19)
+            self.assertLess(points[:, 2].max(), 1.24)
+            hair = bpy.data.objects["fibre_Cover"].evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+            flat = np.empty(len(hair.points) * 3, np.float32)
+            hair.attributes["position"].data.foreach_get("vector", flat)
+            for tip in flat.reshape(-1, 3)[::50]:
+                self.assertLess(np.linalg.norm(points - tip, axis=1).min(), 0.03)
+        # Again: the changed material stays, nothing is there twice.
+        cover = bpy.data.objects["Cover"]
+        cover.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Coat Weight"].default_value = 0.77
+        count = len(bpy.data.objects)
+        self.ok("cloth_load", job=job["job"])
+        self.assertEqual(len(bpy.data.objects), count)
+        mat = bpy.data.objects["Cover"].data.materials[0]
+        self.assertAlmostEqual(mat.node_tree.nodes["Principled BSDF"].inputs["Coat Weight"].default_value, 0.77, 5)
+
+    def test_still_and_tied(self):
+        self.cube("Pole", location=[0, 0, 1], scale=[0.05, 0.05, 1])
+        flag = {"name": "Flag", "size": [0.4, 0.3], "location": [0.31, 0, 1.2], "rotation": [90, 0, 0],
+                "fabric": "silk", "color": [0.5, 0, 0], "resolution": 0.04, "hold": ["left"], "hold_to": "Pole"}
+        job = self.simulate(sheets=[flag], colliders=["Pole"], skin=0.02, frames=[3, 3], name="Banner")
+        self.ok("cloth_load", job=job["job"])
+        self.assertFalse(bpy.data.objects["Flag"].modifiers)
+        self.assertGreater(self.points("Flag")[:, 2].max(), 1.3)
+        self.fails("cloth_simulate", "earlier run", sheets=[flag], colliders=["Pole"], name="Banner",
+                   folder=self.path("c"))
 
 
 @unittest.skipUnless(os.environ.get("TOASTER_FEGEFEUER"), "TOASTER_FEGEFEUER is not set")

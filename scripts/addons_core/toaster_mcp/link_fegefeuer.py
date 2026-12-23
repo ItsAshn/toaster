@@ -77,7 +77,7 @@ def fire_presets():
 # -----------------------------------------------------------------------------
 # Meshes for the simulation
 
-def _geometry(objects, to_local):
+def geometry(objects, to_local):
     """One triangle mesh of all objects at the current frame, modifiers included, with Y up."""
     depsgraph = bpy.context.evaluated_depsgraph_get()
     points, faces, count = [], [], 0
@@ -104,7 +104,7 @@ def _geometry(objects, to_local):
     return np.concatenate(points), np.concatenate(faces)
 
 
-def _write_obj(path, points, faces):
+def write_obj(path, points, faces):
     with open(path, "w", encoding="ascii") as fh:
         fh.write("# Toaster\n")
         np.savetxt(fh, points, "v %.6g %.6g %.6g")
@@ -123,22 +123,33 @@ def _moves(objects):
     return False
 
 
-def _export_mesh(folder, name, objects, to_local, scene_frames):
-    """Writes the mesh, or one file for each frame when it moves, and returns the path for the scene file."""
+def export_mesh(folder, name, objects, to_local, scene_frames):
+    """
+    Writes the mesh, or one file for each frame when it moves. Returns the path for the scene file, and the longest way
+    that a point goes in one frame.
+    """
     safe = bpy.path.clean_name(name)
     if not _moves(objects):
         path = os.path.join(folder, safe + ".obj")
-        _write_obj(path, *_geometry(objects, to_local))
-        return path
+        write_obj(path, *geometry(objects, to_local))
+        return path, 0.0
     scene = bpy.context.scene
     back = scene.frame_current
+    before, longest = None, 0.0
     try:
         for n, frame in enumerate(scene_frames):
             scene.frame_set(frame)
-            _write_obj(os.path.join(folder, "{:s}_{:04d}.obj".format(safe, n)), *_geometry(objects, to_local))
+            points, found = geometry(objects, to_local)
+            # The way that a square is cut must not change while it moves.
+            if before is None or before.shape != points.shape:
+                faces = found
+            write_obj(os.path.join(folder, "{:s}_{:04d}.obj".format(safe, n)), points, faces)
+            if before is not None and before.shape == points.shape:
+                longest = max(longest, float(np.linalg.norm(points - before, axis=1).max()))
+            before = points
     finally:
         scene.frame_set(back)
-    return os.path.join(folder, safe + "_####.obj")
+    return os.path.join(folder, safe + "_####.obj"), longest
 
 
 def _mesh_detail(obj, place, grid):
@@ -250,14 +261,15 @@ def fire_simulate(
     if colliders:
         data["colliders"] = [{
             "name": n, "shape": "mesh", "transform": still, "meshResolution": _mesh_detail(obj, place, grid),
-            "meshPath": _export_mesh(mesh_folder, "collider_" + n, [obj], to_local, scene_frames),
+            "meshPath": export_mesh(mesh_folder, "collider_" + n, [obj], to_local, scene_frames)[0],
         } for n, obj in zip(colliders, get_objects(colliders))]
     if burning:
         emitter = dict(data["emitters"][0]) if data["emitters"] else {}
         data["emitters"] = [{
             **emitter, "name": n, "shape": "mesh", "transform": still, "animation": {},
-            "meshPath": _export_mesh(mesh_folder, "burning_" + n, [obj], to_local, scene_frames),
-            "meshResolution": _mesh_detail(obj, place, grid), "meshShell": 3.0 * grid["voxelSize"], "falloff": 2.0 * grid["voxelSize"],
+            "meshPath": export_mesh(mesh_folder, "burning_" + n, [obj], to_local, scene_frames)[0],
+            "meshResolution": _mesh_detail(obj, place, grid),
+            "meshShell": 3.0 * grid["voxelSize"], "falloff": 2.0 * grid["voxelSize"],
         } for n, obj in zip(burning, get_objects(burning))]
         # Tracks and drivers of the old emitters would point to the wrong things.
         data["tracks"] = [t for t in data.get("tracks", []) if not t["param"].startswith(("emitter", "collider"))]

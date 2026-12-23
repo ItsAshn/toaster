@@ -32,7 +32,7 @@ from bpy.props import BoolProperty, StringProperty
 
 from . import common, guide, protocol, transport
 # Importing them registers their tools.
-from . import tools_scene, tools_cinema, tools_render, jobs, link_morph, link_fegefeuer, link_cloth  # noqa: F401
+from . import tools_scene, tools_cinema, tools_render, jobs, link_morph, link_fegefeuer, link_stitch  # noqa: F401
 
 VERSION = ".".join(map(str, bl_info["version"]))
 
@@ -216,6 +216,8 @@ class ToasterMCPPreferences(bpy.types.AddonPreferences):
     fegefeuer_path: StringProperty(
         name="Fegefeuer", description="The program. Empty: look it up in the PATH and in ~/.local/bin",
         subtype='FILE_PATH')
+    stitch_path: StringProperty(
+        name="Stitch", description="The program. Empty: look it up in the PATH and in ~/.local/bin", subtype='FILE_PATH')
 
     def draw(self, _context):
         layout = self.layout
@@ -225,6 +227,7 @@ class ToasterMCPPreferences(bpy.types.AddonPreferences):
         col = layout.column(heading="Programs")
         col.prop(self, "morph_path")
         col.prop(self, "fegefeuer_path")
+        col.prop(self, "stitch_path")
         layout.operator("wm.toaster_mcp_copy_command", icon='COPYDOWN')
 
 

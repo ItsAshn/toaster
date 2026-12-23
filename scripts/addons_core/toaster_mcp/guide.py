@@ -22,7 +22,9 @@ positions. `light_rig` places lights around the subject, seen from the camera: c
 look right. Then `render_film` and `jobs`.
 
 Fire and smoke: `fire_presets`, `fire_simulate` (runs in the background, objects can be obstacles or burn), `jobs`, \
-`fire_load`, then `look` with the view Filmic, because AgX turns bright flames pink. Cloth: `cloth_send` writes the body for the cloth generator, `cloth_receive` brings the garment back.
+`fire_load`, then `look` with the view Filmic, because AgX turns bright flames pink. \
+Cloth: `cloth_simulate` drapes, hangs and ties sheets over objects, or sews a garment from a Stitch scene, also on \
+bodies that move; then `jobs` and `cloth_load`. Tarps, flags, curtains and capes tell scale and wind.
 
 Craft
 - One idea per shot. Put the subject on a third with `offset`, leave room in the direction it looks or moves.

@@ -52,7 +52,7 @@ unless you allow the tool there. The preferences of the add-on turn off the sock
 | `render_film`, `make_video`, `jobs`, `cancel_job` | Film in the background. Goes on where it stopped |
 | `morph_pull`, `morph_call`, `morph_status` | Models from Morph |
 | `fire_presets`, `fire_simulate`, `fire_load` | Fire and smoke from Fegefeuer |
-| `cloth_send`, `cloth_receive` | Exchange with a cloth generator |
+| `cloth_status`, `cloth_simulate`, `cloth_load`, `cloth_call` | Cloth from Stitch |
 | `new_file`, `open_file`, `save_file`, `import_file`, `export_file`, `undo`, `redo`, `python` | Files and everything else |
 
 Resources: `toaster://guide` and `toaster://scene`. Prompts: `direct_scene` and `review_shot`.
@@ -84,8 +84,8 @@ lamp that the flames do not shadow, and steps through the smoke instead of the u
 
 ## Companion programs
 
-The programs are looked up in the preferences of the add-on, then in `TOASTER_MORPH` and `TOASTER_FEGEFEUER`, in the
-`PATH` and in `~/.local/bin`.
+The programs are looked up in the preferences of the add-on, then in `TOASTER_MORPH`, `TOASTER_FEGEFEUER` and
+`TOASTER_STITCH`, in the `PATH` and in `~/.local/bin`.
 
 ### Morph
 
@@ -101,30 +101,20 @@ Fegefeuer, and a lamp with the measured power, color and place of the flames in 
 
 Use the *Filmic* view for flames. AgX turns bright orange into pink, Filmic shows them like Fegefeuer does.
 
-### Cloth, for Stitch
+### Stitch
 
-Stitch does not exist yet, so this is a proposal that any cloth program can follow. `cloth_send` writes a folder:
+`cloth_simulate` runs Stitch in the background. Give it sheets, for tarps, curtains, flags, blankets and table cloths,
+or a scene of Stitch for garments that are sewn from patterns. Objects and whole collections of the scene are bodies:
+the cloth lies on them, wraps them or is sewn to them, also while they move and deform. `skin` closes a machine of many
+parts, such as a model from Morph, into one surface that cloth cannot slip into.
 
-| File | Content |
-| --- | --- |
-| `body.abc` | Alembic: the animated body and obstacles, Y up as Alembic wants it |
-| `garment.obj` | Optional: the garment at rest, Z up |
-| `cloth.json` | See below |
+The cloth comes to rest before the first frame. When a body moves, the steps of the solver are made so short that it
+moves no more than 1.5 mm in each: cloth tore at 2.8 mm. If it breaks nevertheless, `cloth_load` says at which frame.
 
-```json
-{
- "format": 1, "units": "m", "up": "Z", "alembic_up": "Y",
- "fps": 24.0, "frames": [1, 120], "rest_frame": 1,
- "gravity": [0, 0, -9.81], "wind": [0, 0, 0],
- "body": { "file": "body.abc", "objects": ["Hero"] },
- "garment": { "file": "garment.obj", "object": "Shirt", "up": "Z" },
- "fabric": { "name": "cotton", "thickness": 0.0006 },
- "result": null
-}
-```
-
-The cloth program writes its result into the folder, best as Alembic, and its file name into `result`.
-`cloth_receive` loads it with a woven fabric material that sticks to the cloth, thickness and smooth folds.
+`cloth_load` brings in the cloth with thickness, hems and stitches, sewing thread, cords, torn yarns and loose fibers,
+and with the woven pictures of the fabric at true size. All of it plays through the timeline with motion blur. Load it
+again after a new simulation: changes to the materials stay. It also takes the cloth out of the open Stitch window, and
+reads Alembic and USD files of other cloth programs.
 
 ## Tests
 
@@ -134,5 +124,5 @@ blender --background --factory-startup --python tests/python/toaster_mcp_test.py
 
 The add-on also works in builds without FFmpeg, which write frames but no video.
 
-Or `ctest -R toaster_mcp` in a build folder. With `TOASTER_MORPH` and `TOASTER_FEGEFEUER` set, the real programs are
-tested too.
+Or `ctest -R toaster_mcp` in a build folder. With `TOASTER_MORPH`, `TOASTER_FEGEFEUER` and
+`TOASTER_STITCH` set, the real programs are tested too.

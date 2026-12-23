@@ -24,7 +24,8 @@ _jobs = {}
 class Job:
     """
     A process with a folder for its log. Jobs of the render script tell their progress in `status.json`,
-    others through `progress`, a regular expression with two groups for done and total that is looked up in the log.
+    others through `progress`, a regular expression that is looked up in the log. It has a group for what is done and
+    another for the total, unless `info` tells it.
     """
 
     def __init__(self, kind, folder, command, *, progress=None, info=None, env=None):
@@ -57,7 +58,10 @@ class Job:
                 data.update({k: v for k, v in json.load(fh).items() if k not in {"pid", "updated", "started"}})
         elif self.progress is not None:
             found = self.progress.findall(self.tail(100_000))
-            data["done"], data["total"] = map(int, found[-1]) if found else (0, self.info.get("total", 0))
+            last = found[-1] if found else 0
+            data["done"], data["total"] = map(int, last if isinstance(last, tuple) else (last, self.info.get("total", 0)))
+            if code is None:
+                data["last"] = self.tail(200).strip().rpartition("\n")[2]
         if code is None:
             data["state"] = "running"
         elif self.was_cancelled:

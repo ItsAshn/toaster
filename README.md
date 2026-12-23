@@ -17,7 +17,7 @@ Toaster
 -------
 
 This is Toaster, a fork of Blender for film work with AI assistants. It adds a server for the Model Context Protocol
-with tools for cameras, light, look and rendering, and links to Morph, Fegefeuer and a cloth generator.
+with tools for cameras, light, look and rendering, and links to Morph, Fegefeuer and Stitch.
 See [doc/toaster/MCP.md](doc/toaster/MCP.md).
 
 Project Pages

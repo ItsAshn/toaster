@@ -48,14 +48,17 @@ def program(name, pref):
     return path
 
 
-class Morph:
-    """One conversation with Morph. Without a file it is the open window."""
+class Companion:
+    """One conversation with the MCP server of a companion program. Without a file it is the open window."""
+
+    name = ""
 
     def __init__(self, file=""):
         self.process = self.sock = None
+        self.title = self.name.capitalize()
         if file:
             self.process = subprocess.Popen(
-                [program("morph", "morph_path"), "--mcp", "--headless", file],
+                [program(self.name, self.name + "_path"), "--mcp", "--headless", file],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
             self.reader, self.writer = self.process.stdout, self.process.stdin
         else:
@@ -63,11 +66,11 @@ class Morph:
             try:
                 self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 self.sock.settimeout(300)
-                self.sock.connect(os.path.join(base, "morph-mcp.sock"))
+                self.sock.connect(os.path.join(base, self.name + "-mcp.sock"))
             except (OSError, AttributeError) as ex:
                 if self.sock is not None:
                     self.sock.close()
-                raise ToolError("No open Morph window was found. Open one, or give a .morph file") from ex
+                raise ToolError("No open {0:s} window was found. Open one, or give a file".format(self.title)) from ex
             self.reader = self.sock.makefile("rb")
             self.writer = self.sock.makefile("wb")
 
@@ -96,21 +99,25 @@ class Morph:
             self.writer.flush()
             line = self.reader.readline()
         except OSError as ex:
-            raise ToolError("Morph closed the connection: {!s}".format(ex)) from ex
+            raise ToolError("{:s} closed the connection: {!s}".format(self.title, ex)) from ex
         if not line:
-            raise ToolError("Morph closed the connection. Is the file a Morph document?")
+            raise ToolError("{:s} closed the connection. Can it read the file?".format(self.title))
         answer = json.loads(line)
         if "error" in answer:
-            raise ToolError("Morph: " + answer["error"].get("message", "unknown error"))
+            raise ToolError(self.title + ": " + answer["error"].get("message", "unknown error"))
         result = answer["result"]
         words = result.get("content", [{}])[0].get("text", "")
         try:
             data = result.get("structuredContent") or json.loads(words)
         except ValueError:
-            data = {}
+            data = {"text": words}
         if result.get("isError") or data.get("ok") is False:
-            raise ToolError("Morph: " + (data.get("error") or words or "unknown error"))
+            raise ToolError(self.title + ": " + (data.get("error") or words or "unknown error"))
         return data
+
+
+class Morph(Companion):
+    name = "morph"
 
 
 def _merge_materials(known):
